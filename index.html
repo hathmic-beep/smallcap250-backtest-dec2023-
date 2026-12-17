@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smallcap 250 Backtest (Dec 2023–Present) — Analytics &amp; Daily Activity</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 1.5rem;
+    }
+    .wrap { max-width: 1260px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.25rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    input, select, button, a.btn {
+      padding: 0.55rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.85rem;
+      text-decoration: none;
+    }
+    button, a.btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, a.btn.primary:hover { background: #1d4ed8; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+    .kpi .label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem; }
+    .kpi .hint { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+    .charts-grid .card { margin-bottom: 0; }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .card h2 { margin: 0; font-size: 1.02rem; }
+    .chart-box { position: relative; height: 260px; width: 100%; }
+    .date-picker-wrap { display: flex; align-items: center; gap: 0.5rem; font-size: 0.84rem; color: var(--muted); }
+    .activity-list { display: grid; gap: 0.55rem; }
+    .act-item {
+      background: var(--panel-2);
+      border: 1px solid #263449;
+      border-radius: 8px;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.86rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .buy { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+    .sell { background: rgba(239, 68, 68, 0.16); color: var(--red); }
+    .info { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.65rem;
+      border-bottom: 1px solid #2b3a50;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-2); }
+    .pos { color: var(--green); font-weight: 600; }
+    .neg { color: var(--red); font-weight: 600; }
+    .muted { color: var(--muted); }
+    @media (max-width: 600px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Smallcap 250 Backtest Dashboard — Holdings, Analytics &amp; Daily Activity</h1>
+        <div id="metaSub" class="sub">Loading reports from GitHub...</div>
+      </div>
+      <div class="controls">
+        <input id="owner" type="text" value="hathmic-beep" size="12" />
+        <input id="repo" type="text" value="smallcap250-backtest-dec2023-" size="31" />
+        <button id="refreshBtn" type="button">Refresh Reports</button>
+        <a class="btn primary" href="smallcap_ledger.html">Compact Ledger</a>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="label">Ending NAV</div>
+        <div id="kpiNav" class="val">—</div>
+        <div id="kpiTotalRet" class="hint">Total Return: —</div>
+      </div>
+      <div class="kpi">
+        <div class="label">CAGR (Annualized)</div>
+        <div id="kpiCagr" class="val">—</div>
+        <div id="kpiSpan" class="hint">Window: —</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Max Drawdown</div>
+        <div id="kpiMdd" class="val neg">—</div>
+        <div id="kpiSharpe" class="hint">Sharpe: —</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Win Rate (Closed)</div>
+        <div id="kpiWinRate" class="val">—</div>
+        <div id="kpiWinCount" class="hint">0 closed trades</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Profit Factor</div>
+        <div id="kpiPf" class="val">—</div>
+        <div id="kpiFriction" class="hint">Friction: —</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Invested Value</div>
+        <div id="kpiInvested" class="val">—</div>
+        <div id="kpiUtil" class="hint">Utilization: —</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Available Cash</div>
+        <div id="kpiCash" class="val">—</div>
+        <div id="kpiCount" class="hint">Open Holdings: 0</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2>Daily NAV Trajectory (₹)</h2>
+        </div>
+        <div class="chart-box">
+          <canvas id="navChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Daily Capital Utilization (%)</h2>
+        </div>
+        <div class="chart-box">
+          <canvas id="utilChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 id="todayTitle">Session Activity — Buys, Sells &amp; Stops</h2>
+        <div class="date-picker-wrap">
+          <label for="dateSelect">Inspect Date:</label>
+          <select id="dateSelect"></select>
+        </div>
+      </div>
+      <div id="todayActivity" class="activity-list">Loading...</div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Currently Held Stocks (Open Positions)</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Buy Date</th>
+              <th>Shares</th>
+              <th>Buy Price</th>
+              <th>Last Price</th>
+              <th>High Watermark</th>
+              <th>25% Trail Stop</th>
+              <th>Invested Cost</th>
+              <th>Market Value</th>
+              <th>Unrealized P&amp;L</th>
+              <th>Return %</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody">
+            <tr><td colspan="11" class="muted">Loading holdings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Completed Trades (Closed Sells &amp; Exits)</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Buy Date</th>
+              <th>Sell Date</th>
+              <th>Days Held</th>
+              <th>Buy Price</th>
+              <th>Sell Price</th>
+              <th>Shares</th>
+              <th>Net P&amp;L</th>
+              <th>Return %</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="closedBody">
+            <tr><td colspan="10" class="muted">Loading closed trades...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Executed Orders Audit Log (Latest 100)</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Side</th>
+              <th>Symbol</th>
+              <th>Shares</th>
+              <th>Fill Px</th>
+              <th>Charges &amp; Slippage</th>
+              <th>Net Value</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="auditBody">
+            <tr><td colspan="8" class="muted">Loading orders...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtNum = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    let state = { summary: null, navHist: [], closedTrades: [], orders: [], openPositions: [] };
+    let navChartInstance = null;
+    let utilChartInstance = null;
+
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return [];
+      const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+      return lines.slice(1).map(line => {
+        const vals = [];
+        let cur = "", inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') { inQ = !inQ; }
+          else if (ch === "," && !inQ) { vals.push(cur.trim()); cur = ""; }
+          else { cur += ch; }
+        }
+        vals.push(cur.trim());
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = vals[idx] ?? ""; });
+        return obj;
+      });
+    }
+
+    async function fetchTextOrEmpty(url) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) return "";
+      return res.text();
+    }
+
+    async function loadReports() {
+      const owner = document.getElementById("owner").value.trim();
+      const repo = document.getElementById("repo").value.trim();
+      const base = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/main/reports`;
+      const ts = `?t=${Date.now()}`;
+
+      document.getElementById("metaSub").textContent = `Fetching ${owner}/${repo} (main: reports/*)...`;
+
+      const [sumTxt, navTxt, closedTxt, ordersTxt, openTxt] = await Promise.all([
+        fetchTextOrEmpty(`${base}/summary.json${ts}`),
+        fetchTextOrEmpty(`${base}/nav_history.csv${ts}`),
+        fetchTextOrEmpty(`${base}/closed_trades.csv${ts}`),
+        fetchTextOrEmpty(`${base}/orders.csv${ts}`),
+        fetchTextOrEmpty(`${base}/open_positions.csv${ts}`)
+      ]);
+
+      if (!navTxt) {
+        throw new Error("reports/nav_history.csv not found. Run the GitHub Actions backtest workflow first.");
+      }
+
+      return {
+        summary: sumTxt ? JSON.parse(sumTxt) : null,
+        navHist: parseCsv(navTxt),
+        closedTrades: closedTxt ? parseCsv(closedTxt) : [],
+        orders: ordersTxt ? parseCsv(ordersTxt) : [],
+        openPositions: openTxt ? parseCsv(openTxt) : []
+      };
+    }
+
+    function renderCharts(navHist, startCap) {
+      const labels = navHist.map(r => r.Date);
+      const navData = navHist.map(r => Number(r.NAV || 0));
+      const baseLine = navHist.map(() => startCap);
+      const utilPctData = navHist.map(r => {
+        const nav = Number(r.NAV || 0);
+        const inv = Number(r.Invested || 0);
+        return nav > 0 ? Number(((inv / nav) * 100).toFixed(2)) : 0;
+      });
+      const investedCrData = navHist.map(r => Number((Number(r.Invested || 0) / 1e7).toFixed(4)));
+
+      if (navChartInstance) navChartInstance.destroy();
+      if (utilChartInstance) utilChartInstance.destroy();
+
+      navChartInstance = new Chart(document.getElementById("navChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Portfolio NAV (₹)",
+              data: navData,
+              borderColor: "#22c55e",
+              backgroundColor: "rgba(34, 197, 94, 0.14)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: labels.length > 60 ? 0 : 2.5,
+              borderWidth: 2
+            },
+            {
+              label: "Starting Capital (₹)",
+              data: baseLine,
+              borderColor: "#64748b",
+              borderDash: [5, 5],
+              pointRadius: 0,
+              borderWidth: 1.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtINR(ctx.parsed.y)}` } }
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: {
+              ticks: { color: "#94a3b8", callback: (v) => "₹" + (Number(v) / 1e7).toFixed(2) + " Cr" },
+              grid: { color: "rgba(51,65,85,0.4)" }
+            }
+          }
+        }
+      });
+
+      utilChartInstance = new Chart(document.getElementById("utilChart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Capital Utilization (%)",
+              data: utilPctData,
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.16)",
+              fill: true,
+              tension: 0.2,
+              pointRadius: labels.length > 60 ? 0 : 2.5,
+              borderWidth: 2,
+              yAxisID: "y"
+            },
+            {
+              label: "Invested (₹ Cr)",
+              data: investedCrData,
+              borderColor: "#f59e0b",
+              borderDash: [4, 4],
+              pointRadius: 0,
+              borderWidth: 1.5,
+              yAxisID: "y1"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ctx.datasetIndex === 0
+                  ? `Utilization: ${ctx.parsed.y.toFixed(2)}%`
+                  : `Invested: ₹${ctx.parsed.y.toFixed(2)} Cr`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "rgba(51,65,85,0.4)" } },
+            y: {
+              min: 0,
+              max: 100,
+              ticks: { color: "#38bdf8", callback: (v) => v + "%" },
+              grid: { color: "rgba(51,65,85,0.4)" }
+            },
+            y1: {
+              position: "right",
+              min: 0,
+              ticks: { color: "#f59e0b", callback: (v) => "₹" + v + " Cr" },
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+
+    function renderActivityForDate(selectedDate) {
+      const { navHist, orders } = state;
+      document.getElementById("todayTitle").textContent = `Session Activity (${selectedDate}) — Executed Orders`;
+      const box = document.getElementById("todayActivity");
+
+      const dayOrders = orders.filter(o => o.Date === selectedDate);
+      const items = dayOrders.map(o => {
+        const isBuy = o.Side === "BUY";
+        return `<div class="act-item">
+          <div>
+            <span class="badge ${isBuy ? "buy" : "sell"}">${o.Side}</span>
+            <strong>${o.Symbol}</strong> — ${o.Shares} shares @ ₹${fmtNum(o.FillPx)}
+            (Net: ${fmtINR(o.NetValue)} | Charges: ${fmtINR(o.ChargesAndSlippage)}) · ${o.Reason}
+          </div>
+          <div class="muted">${selectedDate}</div>
+        </div>`;
+      });
+
+      const idx = navHist.findIndex(r => r.Date === selectedDate);
+      const dayRow = idx >= 0 ? navHist[idx] : null;
+      const prevRow = idx > 0 ? navHist[idx - 1] : null;
+      const dChange = dayRow && prevRow ? Number(dayRow.NAV) - Number(prevRow.NAV) : 0;
+
+      if (!items.length) {
+        const posCount = dayRow ? Number(dayRow.Positions || 0) : 0;
+        const breadthInfo = dayRow ? ` | Breadth: ${Number(dayRow.BreadthPct || 0).toFixed(2)}%` : "";
+        items.push(`<div class="act-item"><div><span class="badge info">NO NEW BUY/SELL</span> No orders executed on <strong>${selectedDate}</strong>. ${posCount} open holdings marked to market (daily NAV delta: <span class="${dChange >= 0 ? "pos" : "neg"}">${dChange >= 0 ? "+" : ""}${fmtINR(dChange)}</span>${breadthInfo}).</div><div class="muted">${selectedDate}</div></div>`);
+      } else if (dayRow) {
+        items.push(`<div class="act-item"><div class="muted">EOD Snapshot <strong>${selectedDate}</strong>: NAV ${fmtINR(dayRow.NAV)} | Invested ${fmtINR(dayRow.Invested)} | Cash ${fmtINR(dayRow.Cash)} | Positions: ${dayRow.Positions} | Breadth: ${Number(dayRow.BreadthPct || 0).toFixed(2)}%</div><div class="muted">EOD</div></div>`);
+      }
+
+      box.innerHTML = items.join("");
+    }
+
+    function renderAll(data) {
+      state = data;
+      const { summary, navHist, closedTrades, orders, openPositions } = data;
+      const latestRow = navHist[navHist.length - 1];
+      const startCap = summary ? Number(summary.StartingCapital) : Number(navHist[0].NAV || 30000000);
+      const endNav = latestRow ? Number(latestRow.NAV) : startCap;
+      const invVal = latestRow ? Number(latestRow.Invested) : 0;
+      const cashVal = latestRow ? Number(latestRow.Cash) : 0;
+      const utilPct = endNav > 0 ? (invVal / endNav) * 100 : 0;
+
+      const totalRetPct = summary ? Number(summary.TotalReturnPct) : ((endNav / startCap) - 1) * 100;
+      const cagrPct = summary ? Number(summary.CAGRPct) : 0;
+      const maxDdPct = summary ? Number(summary.MaxDrawdownPct) : 0;
+      const sharpe = summary ? Number(summary.SharpeRatio) : 0;
+      const winRate = summary ? Number(summary.WinRatePct) : 0;
+      const pf = summary ? Number(summary.ProfitFactor) : 0;
+      const friction = summary ? Number(summary.TotalFrictionINR) : 0;
+      const cHolds = summary ? Number(summary.CircuitHolds) : 0;
+
+      document.getElementById("metaSub").textContent =
+        `Period: ${summary ? summary.PeriodStart : navHist[0].Date} → ${latestRow.Date} | Orders: ${orders.length} | Circuit holds: ${cHolds}`;
+
+      document.getElementById("kpiNav").textContent = fmtINR(endNav);
+      const kpiTotalRet = document.getElementById("kpiTotalRet");
+      kpiTotalRet.textContent = `Total Return: ${totalRetPct >= 0 ? "+" : ""}${totalRetPct.toFixed(2)}%`;
+      kpiTotalRet.className = "hint " + (totalRetPct >= 0 ? "pos" : "neg");
+
+      const kpiCagr = document.getElementById("kpiCagr");
+      kpiCagr.textContent = `${cagrPct >= 0 ? "+" : ""}${cagrPct.toFixed(2)}%`;
+      kpiCagr.className = "val " + (cagrPct >= 0 ? "pos" : "neg");
+      document.getElementById("kpiSpan").textContent = `${navHist.length} trading days`;
+
+      document.getElementById("kpiMdd").textContent = `${maxDdPct.toFixed(2)}%`;
+      document.getElementById("kpiSharpe").textContent = `Sharpe: ${sharpe.toFixed(2)}`;
+      document.getElementById("kpiWinRate").textContent = `${winRate.toFixed(1)}%`;
+      document.getElementById("kpiWinCount").textContent = `${closedTrades.length} closed trades`;
+
+      document.getElementById("kpiPf").textContent = pf.toFixed(2);
+      document.getElementById("kpiFriction").textContent = `Friction: ${fmtINR(friction)}`;
+      document.getElementById("kpiInvested").textContent = fmtINR(invVal);
+      document.getElementById("kpiUtil").textContent = `Utilization: ${utilPct.toFixed(1)}% of NAV`;
+      document.getElementById("kpiCash").textContent = fmtINR(cashVal);
+      document.getElementById("kpiCount").textContent = `Open Holdings: ${openPositions.length}`;
+
+      renderCharts(navHist, startCap);
+
+      const dateSelect = document.getElementById("dateSelect");
+      const allDates = Array.from(new Set([
+        ...navHist.map(r => r.Date),
+        ...orders.map(o => o.Date)
+      ])).sort().reverse();
+      dateSelect.innerHTML = allDates
+        .map(d => `<option value="${d}">${d}${d === latestRow.Date ? " (Latest)" : ""}</option>`)
+        .join("");
+      if (allDates.length) {
+        dateSelect.value = allDates[0];
+        renderActivityForDate(allDates[0]);
+      }
+
+      const hBody = document.getElementById("holdingsBody");
+      if (!openPositions.length) {
+        hBody.innerHTML = `<tr><td colspan="11" class="muted">No open positions.</td></tr>`;
+      } else {
+        hBody.innerHTML = openPositions.map(p => {
+          const shares = Number(p.shares || 0);
+          const buyPx = Number(p.buy_px || 0);
+          const lastPx = Number(p.last_px ?? buyPx);
+          const hwm = Number(p.high_watermark ?? lastPx);
+          const trailStop = hwm * 0.75;
+          const cost = Number(p.total_cost || shares * buyPx);
+          const mkt = shares * lastPx;
+          const pnl = mkt - cost;
+          const retPct = cost > 0 ? ((mkt / cost) - 1) * 100 : 0;
+          const cls = pnl >= 0 ? "pos" : "neg";
+          return `<tr>
+            <td><strong>${p.Ticker}</strong></td>
+            <td>${p.buy_date || "—"}</td>
+            <td>${shares}</td>
+            <td>₹${fmtNum(buyPx)}</td>
+            <td>₹${fmtNum(lastPx)}</td>
+            <td>₹${fmtNum(hwm)}</td>
+            <td>₹${fmtNum(trailStop)}</td>
+            <td>${fmtINR(cost)}</td>
+            <td>${fmtINR(mkt)}</td>
+            <td class="${cls}">${pnl >= 0 ? "+" : ""}${fmtINR(pnl)}</td>
+            <td class="${cls}">${retPct >= 0 ? "+" : ""}${retPct.toFixed(2)}%</td>
+          </tr>`;
+        }).join("");
+      }
+
+      const cBody = document.getElementById("closedBody");
+      if (!closedTrades.length) {
+        cBody.innerHTML = `<tr><td colspan="10" class="muted">No closed trades yet.</td></tr>`;
+      } else {
+        cBody.innerHTML = [...closedTrades].reverse().map(t => {
+          const pnl = Number(t.NetPnL || 0);
+          const cls = pnl >= 0 ? "pos" : "neg";
+          return `<tr>
+            <td><strong>${t.Ticker}</strong></td>
+            <td>${t.BuyDate}</td>
+            <td>${t.SellDate}</td>
+            <td>${t.DaysHeld ?? "—"}</td>
+            <td>₹${fmtNum(t.BuyPx)}</td>
+            <td>₹${fmtNum(t.SellPx)}</td>
+            <td>${t.Shares}</td>
+            <td class="${cls}">${pnl >= 0 ? "+" : ""}${fmtINR(pnl)}</td>
+            <td class="${cls}">${Number(t.ReturnPct || 0).toFixed(2)}%</td>
+            <td>${t.Reason || "—"}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      const aBody = document.getElementById("auditBody");
+      if (!orders.length) {
+        aBody.innerHTML = `<tr><td colspan="8" class="muted">No orders recorded yet.</td></tr>`;
+      } else {
+        aBody.innerHTML = [...orders].reverse().slice(0, 100).map(o => `<tr>
+          <td>${o.Date}</td>
+          <td><span class="badge ${o.Side === "BUY" ? "buy" : "sell"}">${o.Side}</span></td>
+          <td><strong>${o.Symbol}</strong></td>
+          <td>${o.Shares}</td>
+          <td>₹${fmtNum(o.FillPx)}</td>
+          <td>${fmtINR(o.ChargesAndSlippage)}</td>
+          <td>${fmtINR(o.NetValue)}</td>
+          <td>${o.Reason || "—"}</td>
+        </tr>`).join("");
+      }
+    }
+
+    async function refresh() {
+      try {
+        const data = await loadReports();
+        renderAll(data);
+      } catch (err) {
+        document.getElementById("metaSub").textContent = `Error: ${err.message}`;
+        document.getElementById("todayActivity").innerHTML =
+          `<div class="act-item"><div class="neg">${err.message}</div></div>`;
+      }
+    }
+
+    document.getElementById("dateSelect").addEventListener("change", (e) => renderActivityForDate(e.target.value));
+    document.getElementById("refreshBtn").addEventListener("click", refresh);
+    refresh();
+  </script>
+</body>
+</html>
