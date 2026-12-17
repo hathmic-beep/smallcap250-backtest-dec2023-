@@ -1,0 +1,16 @@
+{
+  "PeriodStart": "2023-12-01",
+  "PeriodEnd": "2026-12-16",
+  "StartingCapital": 30000000.0,
+  "EndingNAV": 51552649.01,
+  "NetProfitINR": 21552649.01,
+  "TotalReturnPct": 71.84,
+  "CAGRPct": 19.48,
+  "MaxDrawdownPct": -19.45,
+  "SharpeRatio": 1.15,
+  "ClosedTrades": 87,
+  "WinRatePct": 34.48,
+  "ProfitFactor": 1.36,
+  "TotalFrictionINR": 677565.66,
+  "CircuitHolds": 2
+}
