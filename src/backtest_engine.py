@@ -15,16 +15,14 @@ from fetch_upstox_data import (
 warnings.filterwarnings("ignore")
 
 # ==========================================
-# BACKTEST CONFIGURATION
+# BACKTEST CONFIGURATION (100% CAPITAL DEPLOYMENT)
 # ==========================================
 START_CAPITAL = 30_000_000.0        # ₹3 Crore
 BACKTEST_START = "2023-12-01"
 DATA_WARMUP_START = "2022-08-01"    # Warmup for 252d / 200DMA indicators
 
 MAX_HOLDINGS = 20
-SINGLE_STOCK_CAP = 0.06             # 6% max per stock
 MIN_ALLOC = 50_000.0                # ₹50k minimum order
-ADTV_PARTICIPATION_CAP = 0.03       # Max 3% of 20d ADTV
 TRAIL_STOP_DROP = 0.25              # 25% trailing stop from peak close
 BREADTH_ENTRY_FLOOR = 0.40          # >=40% of eligible stocks > 200-DMA
 
@@ -128,8 +126,8 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
     orders: list[dict] = []
     nav_history: list[dict] = []
 
-    pending_sells: dict[str, str] = {}   # sym -> reason
-    pending_buys: list[dict] = []        # queued from previous close for next-day open
+    pending_sells: dict[str, str] = {}
+    pending_buys: list[dict] = []
 
     total_friction = 0.0
     circuit_holds = 0
@@ -192,17 +190,10 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
             })
 
         # ---------------------------------------------------
-        # B. EXECUTE QUEUED BUYS AT TODAY'S OPEN
+        # B. EXECUTE QUEUED BUYS AT TODAY'S OPEN (100% CASH BUDGET)
         # ---------------------------------------------------
-        if pending_buys:
-            held_val = sum(
-                pos["shares"] * float(enriched[s].loc[dt, "Open"])
-                if (s in enriched and dt in enriched[s].index)
-                else pos["shares"] * float(pos.get("last_px", pos["buy_px"]))
-                for s, pos in book.items()
-            )
-            total_nav = cash + held_val
-
+        if pending_buys and cash > MIN_ALLOC:
+            cash_budget = cash
             for pick in pending_buys:
                 sym = pick["sym"]
                 if sym in book or len(book) >= MAX_HOLDINGS:
@@ -215,12 +206,8 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
                     continue
 
                 exec_px = float(row["Open"])
-                alloc = min(
-                    total_nav * SINGLE_STOCK_CAP,
-                    cash * pick["weight"],
-                    pick["adtv_20d"] * ADTV_PARTICIPATION_CAP,
-                )
-                if alloc < MIN_ALLOC or cash < alloc:
+                alloc = min(cash_budget * pick["weight"], cash)
+                if alloc < MIN_ALLOC:
                     continue
 
                 qty = int((alloc / (1.0 + ENTRY_FRICTION)) // exec_px)
@@ -231,7 +218,14 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
                 friction = gross_cost * ENTRY_FRICTION
                 full_cost = gross_cost + friction
                 if full_cost > cash:
-                    continue
+                    qty = int(((cash * 0.999) / (1.0 + ENTRY_FRICTION)) // exec_px)
+                    if qty <= 0:
+                        continue
+                    gross_cost = qty * exec_px
+                    friction = gross_cost * ENTRY_FRICTION
+                    full_cost = gross_cost + friction
+                    if full_cost > cash:
+                        continue
 
                 cash -= full_cost
                 total_friction += friction
@@ -272,7 +266,6 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
                         above_200 += 1
         breadth = (above_200 / eligible_200) if eligible_200 > 0 else 0.0
 
-        # Update watermarks & check 25% trailing stop at close
         held_val_eod = 0.0
         for sym, pos in book.items():
             df = enriched.get(sym)
@@ -284,7 +277,6 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
                     pending_sells[sym] = "25% Trailing Stop"
             held_val_eod += pos["shares"] * float(pos["last_px"])
 
-        # Month-end rebalance signal generation (to fill next trading day open)
         if dt in month_ends:
             years_since_2023 = max(0, dt.year - 2023)
             adtv_cutoff = 30_000_000 * (1.18 ** years_since_2023)
@@ -366,7 +358,6 @@ def run_backtest(enriched: dict[str, pd.DataFrame], token_map: dict[str, str]) -
             "BreadthPct": round(breadth * 100, 2),
         })
 
-    # Export reports
     nav_df = pd.DataFrame(nav_history)
     trades_df = pd.DataFrame(closed_trades)
     orders_df = pd.DataFrame(orders)
