@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smallcap 250 Backtest — Compact Ledger &amp; Holdings</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 1.5rem;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    input, button, a.btn {
+      padding: 0.55rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.85rem;
+      text-decoration: none;
+    }
+    button, a.btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); }
+    .kpi .val { font-size: 1.15rem; font-weight: 700; margin-top: 0.25rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+    .activity-list { display: grid; gap: 0.55rem; }
+    .act-item {
+      background: var(--panel-2);
+      border: 1px solid #263449;
+      border-radius: 8px;
+      padding: 0.7rem 0.85rem;
+      font-size: 0.86rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .buy { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+    .sell { background: rgba(239, 68, 68, 0.16); color: var(--red); }
+    .info { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.65rem;
+      border-bottom: 1px solid #2b3a50;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-2); }
+    .pos { color: var(--green); font-weight: 600; }
+    .neg { color: var(--red); font-weight: 600; }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Smallcap 250 Compact Ledger — Holdings &amp; Orders</h1>
+        <div id="metaSub" class="sub">Loading reports from GitHub...</div>
+      </div>
+      <div class="controls">
+        <input id="owner" type="text" value="hathmic-beep" size="12" />
+        <input id="repo" type="text" value="smallcap250-backtest-dec2023" size="30" />
+        <button id="refreshBtn" type="button">Refresh</button>
+        <a class="btn primary" href="smallcap_dashboard.html">Full Charts</a>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="label">Latest NAV</div><div id="kpiNav" class="val">—</div></div>
+      <div class="kpi"><div class="label">Invested Value</div><div id="kpiInvested" class="val">—</div></div>
+      <div class="kpi"><div class="label">Available Cash</div><div id="kpiCash" class="val">—</div></div>
+      <div class="kpi"><div class="label">Net Return %</div><div id="kpiRet" class="val">—</div></div>
+      <div class="kpi"><div class="label">Open Holdings</div><div id="kpiCount" class="val">0</div></div>
+      <div class="kpi"><div class="label">Last Date</div><div id="kpiDate" class="val">—</div></div>
+    </div>
+
+    <div class="card">
+      <h2 id="todayTitle">Latest Session Activity</h2>
+      <div id="todayActivity" class="activity-list">Loading...</div>
+    </div>
+
+    <div class="card">
+      <h2>Open Positions</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Buy Date</th>
+              <th>Shares</th>
+              <th>Buy Price</th>
+              <th>Last Price</th>
+              <th>25% Trail Stop</th>
+              <th>Market Value</th>
+              <th>Unrealized P&amp;L</th>
+              <th>Return %</th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody">
+            <tr><td colspan="9" class="muted">Loading holdings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Completed Trades</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Symbol</th>
+              <th>Buy Date</th>
+              <th>Sell Date</th>
+              <th>Buy Price</th>
+              <th>Sell Price</th>
+              <th>Net P&amp;L</th>
+              <th>Return %</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="closedBody">
+            <tr><td colspan="8" class="muted">Loading closed trades...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtNum = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return [];
+      const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+      return lines.slice(1).map(line => {
+        const vals = [];
+        let cur = "", inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') inQ = !inQ;
+          else if (ch === "," && !inQ) { vals.push(cur.trim()); cur = ""; }
+          else cur += ch;
+        }
+        vals.push(cur.trim());
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = vals[idx] ?? ""; });
+        return obj;
+      });
+    }
+
+    async function fetchTextOrEmpty(url) {
+      const res = await fetch(url, { cache: "no-store" });
+      return res.ok ? res.text() : "";
+    }
+
+    async function refresh() {
+      const owner = document.getElementById("owner").value.trim();
+      const repo = document.getElementById("repo").value.trim();
+      const base = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/main/reports`;
+      const ts = `?t=${Date.now()}`;
+
+      try {
+        const [sumTxt, navTxt, closedTxt, ordersTxt, openTxt] = await Promise.all([
+          fetchTextOrEmpty(`${base}/summary.json${ts}`),
+          fetchTextOrEmpty(`${base}/nav_history.csv${ts}`),
+          fetchTextOrEmpty(`${base}/closed_trades.csv${ts}`),
+          fetchTextOrEmpty(`${base}/orders.csv${ts}`),
+          fetchTextOrEmpty(`${base}/open_positions.csv${ts}`)
+        ]);
+        if (!navTxt) throw new Error("reports/nav_history.csv not found.");
+
+        const summary = sumTxt ? JSON.parse(sumTxt) : null;
+        const navHist = parseCsv(navTxt);
+        const closedTrades = closedTxt ? parseCsv(closedTxt) : [];
+        const orders = ordersTxt ? parseCsv(ordersTxt) : [];
+        const openPositions = openTxt ? parseCsv(openTxt) : [];
+        const latest = navHist[navHist.length - 1];
+        const lastDate = latest.Date;
+
+        const retPct = summary ? Number(summary.TotalReturnPct) : 0;
+        document.getElementById("metaSub").textContent = `Period: ${navHist[0].Date} → ${lastDate} | Closed Trades: ${closedTrades.length}`;
+        document.getElementById("kpiNav").textContent = fmtINR(latest.NAV);
+        document.getElementById("kpiInvested").textContent = fmtINR(latest.Invested);
+        document.getElementById("kpiCash").textContent = fmtINR(latest.Cash);
+        const kpiRet = document.getElementById("kpiRet");
+        kpiRet.textContent = `${retPct >= 0 ? "+" : ""}${retPct.toFixed(2)}%`;
+        kpiRet.className = "val " + (retPct >= 0 ? "pos" : "neg");
+        document.getElementById("kpiCount").textContent = String(openPositions.length);
+        document.getElementById("kpiDate").textContent = lastDate;
+
+        document.getElementById("todayTitle").textContent = `Latest Session Activity (${lastDate})`;
+        const dayOrders = orders.filter(o => o.Date === lastDate);
+        const box = document.getElementById("todayActivity");
+        if (dayOrders.length) {
+          box.innerHTML = dayOrders.map(o => `<div class="act-item"><div><span class="badge ${o.Side === "BUY" ? "buy" : "sell"}">${o.Side}</span> <strong>${o.Symbol}</strong> — ${o.Shares} shares @ ₹${fmtNum(o.FillPx)} (${o.Reason})</div><div class="muted">${o.Date}</div></div>`).join("");
+        } else {
+          box.innerHTML = `<div class="act-item"><div><span class="badge info">NO NEW BUY/SELL</span> No orders executed on <strong>${lastDate}</strong>.</div><div class="muted">${lastDate}</div></div>`;
+        }
+
+        document.getElementById("holdingsBody").innerHTML = openPositions.length
+          ? openPositions.map(p => {
+              const shares = Number(p.shares || 0);
+              const buyPx = Number(p.buy_px || 0);
+              const lastPx = Number(p.last_px ?? buyPx);
+              const stopPx = Number(p.high_watermark ?? lastPx) * 0.75;
+              const cost = Number(p.total_cost || shares * buyPx);
+              const mkt = shares * lastPx;
+              const pnl = mkt - cost;
+              const rp = cost > 0 ? ((mkt / cost) - 1) * 100 : 0;
+              const cls = pnl >= 0 ? "pos" : "neg";
+              return `<tr><td><strong>${p.Ticker}</strong></td><td>${p.buy_date}</td><td>${shares}</td><td>₹${fmtNum(buyPx)}</td><td>₹${fmtNum(lastPx)}</td><td>₹${fmtNum(stopPx)}</td><td>${fmtINR(mkt)}</td><td class="${cls}">${pnl >= 0 ? "+" : ""}${fmtINR(pnl)}</td><td class="${cls}">${rp >= 0 ? "+" : ""}${rp.toFixed(2)}%</td></tr>`;
+            }).join("")
+          : `<tr><td colspan="9" class="muted">No open positions.</td></tr>`;
+
+        document.getElementById("closedBody").innerHTML = closedTrades.length
+          ? [...closedTrades].reverse().map(t => {
+              const pnl = Number(t.NetPnL || 0);
+              const cls = pnl >= 0 ? "pos" : "neg";
+              return `<tr><td><strong>${t.Ticker}</strong></td><td>${t.BuyDate}</td><td>${t.SellDate}</td><td>₹${fmtNum(t.BuyPx)}</td><td>₹${fmtNum(t.SellPx)}</td><td class="${cls}">${pnl >= 0 ? "+" : ""}${fmtINR(pnl)}</td><td class="${cls}">${Number(t.ReturnPct || 0).toFixed(2)}%</td><td>${t.Reason}</td></tr>`;
+            }).join("")
+          : `<tr><td colspan="8" class="muted">No closed trades yet.</td></tr>`;
+      } catch (err) {
+        document.getElementById("metaSub").textContent = `Error: ${err.message}`;
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", refresh);
+    refresh();
+  </script>
+</body>
+</html>
